@@ -24,14 +24,17 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Descomprimir web
         run: |
           mkdir -p _site
-          for z in web-*.zip; do unzip -oq "$z" -d _site; done
+          for z in web-*.zip; do unzip -oq "$z" -d _site || [ $? -eq 1 ]; done
           [ -f bulletin.json ] || cp _site/bulletin.json bulletin.json
       - name: Actualizar boletín de aludes
         run: python3 _site/update_bulletin.py bulletin.json || true
       - name: Guardar boletín
+        continue-on-error: true
         run: |
           cp bulletin.json _site/bulletin.json
           if [ -n "$(git status --porcelain bulletin.json)" ]; then
@@ -39,7 +42,11 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add bulletin.json
             git commit -qm "Boletín de aludes"
-            git push -q
+            for i in 1 2 3; do
+              git pull -q --rebase -X theirs origin main && git push -q && break
+              git rebase --abort 2>/dev/null || true
+              sleep 5
+            done || true
           fi
       - uses: actions/upload-pages-artifact@v3
         with:
